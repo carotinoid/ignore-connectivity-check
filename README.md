@@ -9,12 +9,16 @@ In Android reverse tethering setups based on kernel routing tables (where packet
 This causes two distinct failures in YouTube Music:
 
 1. **Initial offline blocking:** YouTube Music's app-level `NetworkStatus` reports offline and blocks home feed loading, search, and playback start.
-2. **Playback stalling around ~10 seconds:** Even when the app-level check is bypassed so playback starts, lower streaming layers—Cronet (`NetworkChangeNotifier` / `NetworkActiveNotifier`) and Media3/ExoPlayer (`NetworkTypeObserver`)—still query Android directly and see `CONNECTION_NONE` / `NETWORK_TYPE_OFFLINE`. Once the initial ~5–10 second audio buffer finishes and the player requests the next chunk, retries a stream, falls back from QUIC to TCP, or re-resolves DNS, those lower layers treat the device as offline and stall playback.
+2. **Playback stalling around ~10 seconds:** Even when the app-level check is bypassed so playback starts, three lower layers still query Android directly and see an offline state:
+   - **Official Morphe extensions (`Utils.isNetworkConnected()`):** Official Morphe's `SpoofVideoStreamsPatch`, `StreamingDataRequest`, `PoTokenManager`, `BotGuardManager`, and `JavaScriptManager` call `ConnectivityManager.getActiveNetworkInfo()` directly. When it returns `null`, stream spoofing silently aborts and falls back to an unspoofed stream, which stalls around ~10 seconds.
+   - **Cronet (`NetworkChangeNotifier` / `NetworkActiveNotifier` & provider selection):** Android OS `HttpEngine` and GMS Dynamite Cronet run outside the app's DEX and report `CONNECTION_NONE`, stalling mid-stream retries, QUIC→TCP fallbacks, and DNS re-resolution.
+   - **Media3/ExoPlayer (`NetworkTypeObserver`):** Directly queries `ConnectivityManager` and publishes `NETWORK_TYPE_OFFLINE` to `DefaultBandwidthMeter` and `MediaMetricsListener`.
 
 ## What This Patch Fixes
 
 - **Unblocks feeds, search, and streaming start:** Reports an active, unmetered Wi-Fi state across YouTube Music's `NetworkStatus` wrapper when Android reports no active network.
-- **Resolves ~10-second streaming stalls:** Extends the bypass to Cronet (`ConnectivityManagerWrapper$NetworkState`, `NetworkActiveNotifier`) and Media3/ExoPlayer (`NetworkTypeObserver`) so chunk fetching, retries, QUIC→TCP fallback, and DNS re-resolution keep running smoothly.
+- **Keeps official Morphe stream spoofing working:** Patches Morphe's `Utils.getNetworkType()` (and `NetworkReconnect.isOnline()`) when combined with official Morphe Patches so `SpoofVideoStreamsPatch`, `PoTokenManager`, `BotGuardManager`, `JavaScriptManager`, and SponsorBlock stay online instead of silently aborting and stalling at ~10 seconds.
+- **Forces bundled Cronet & patches lower streaming layers:** Prefers YouTube Music's bundled `libcronet.*.so` over OS `HttpEngine` / GMS Cronet when enabled, and extends the bypass to Cronet (`ConnectivityManagerWrapper$NetworkState`, `NetworkActiveNotifier`) and Media3/ExoPlayer (`NetworkTypeObserver`).
 - **Keeps socket routing safe:** Never spoofs a fake `android.net.Network` object or `netId` (`getDefaultNetwork()` remains `null` and `getDefaultNetId()` stays `-1`), avoiding `network.bindSocket()` `ENETUNREACH` errors while sockets continue using the OS kernel default route.
 - **Preserves normal network behavior:** When a real Wi-Fi or cellular network is connected, original connectivity and metered-network detection run untouched.
 - **Runtime toggle in Morphe settings:** Can be enabled or disabled inside YouTube Music under **Settings → Morphe → Advanced → Bypass streaming offline check** (**스트리밍 오프라인 감지 우회**).
@@ -76,7 +80,7 @@ When applied alongside official Morphe Patches (including the Settings patch), y
 
 ## Architecture: Layer-Separated Bypass
 
-Instead of spoofing a fake global `android.net.Network` object—which causes Cronet and ExoPlayer to fail with `ENETUNREACH` when calling `network.bindSocket()` against a non-existent kernel `netId`—this patch leaves Android framework APIs and Cronet's `Network` / `netId` binding (`getDefaultNetwork()`, `getDefaultNetId()`) untouched, and only overrides offline state reporting across the three streaming layers when enabled:
+Instead of spoofing a fake global `android.net.Network` object—which causes Cronet and ExoPlayer to fail with `ENETUNREACH` when calling `network.bindSocket()` against a non-existent kernel `netId`—this patch leaves Android framework APIs and Cronet's `Network` / `netId` binding (`getDefaultNetwork()`, `getDefaultNetId()`) untouched, and only overrides offline state reporting across the four layers below when enabled:
 
 | Layer & Target | Patched Behavior When Offline (`Network` / `NetworkInfo` Missing or Disconnected) | Behavior When Normally Connected |
 | --- | --- | --- |
@@ -85,9 +89,11 @@ Instead of spoofing a fake global `android.net.Network` object—which causes Cr
 | **App `NetworkStatus`**: `getDetailedNetworkType(NetworkInfo)` | Returns `117` (`DETAILED_NETWORK_TYPE_WIFI`) instead of `123` (`DISCONNECTED`) | Unchanged |
 | **App `NetworkStatus`**: `isActiveNetworkMetered()` | Returns `false` (unmetered, avoiding AOSP's `true` default when no network is active) | Unchanged (preserves real metered detection) |
 | **App `NetworkStatus`**: `isNetworkType(int)` | Returns `true` for `TYPE_WIFI (1)` and `false` for other types | Unchanged |
+| **Cronet Provider Selection**: `HttpEngineNativeProvider`, `PlayServicesCronetProvider`, GMS Cronet loader | Returns `false` when bypass is enabled so YouTube Music uses its bundled `libcronet.*.so` instead of out-of-DEX OS `HttpEngine` / GMS Dynamite Cronet | Uses bundled `libcronet.*.so` (falls back to OS/GMS when bypass is disabled) |
 | **Cronet `ConnectivityManagerWrapper$NetworkState`**: `isConnected()`, `getConnectionType()`, `getConnectionSubtype()` | When raw `mConnected == false`, reports `true`, `2` (`CONNECTION_WIFI`), and `0` (`SUBTYPE_UNKNOWN`) while keeping `getDefaultNetwork() == null` / `getDefaultNetId() == -1` | Unchanged (preserves real connection type and subtype) |
 | **Cronet `NetworkActiveNotifier`**: `isDefaultNetworkActive()` | Returns `true` when `getActiveNetwork() == null` so Cronet does not defer network work | Unchanged (preserves real radio-idle detection) |
 | **Media3 `NetworkTypeObserver`**: `updateNetworkType(int)` | Remaps `1` (`NETWORK_TYPE_OFFLINE`) to `2` (`NETWORK_TYPE_WIFI`) before updating `DefaultBandwidthMeter` and `MediaMetricsListener` | Unchanged (preserves real Wi-Fi / cellular / Ethernet types) |
+| **Official Morphe Extensions** *(optional, in `finalize`)*: `Utils.getNetworkType()`, `NetworkReconnect.isOnline()` | Returns `NetworkType.OTHER` (so `Utils.isNetworkConnected()` is `true` for `SpoofVideoStreamsPatch`, `PoTokenManager`, `BotGuardManager`, `JavaScriptManager`, and SponsorBlock) and `true` for `NetworkReconnect.isOnline()` | Unchanged (preserves real `MOBILE` / `OTHER` detection) |
 
 ## Building Locally
 
