@@ -16,6 +16,16 @@ internal const val CONNECTION_TYPE_WIFI_METERED = 10
 internal const val DETAILED_NETWORK_TYPE_WIFI = 117
 internal const val DETAILED_NETWORK_TYPE_DISCONNECTED = 123
 
+// Cronet org.chromium.net.ConnectionType / ConnectionSubtype constants
+internal const val CRONET_CONNECTION_TYPE_WIFI = 2
+internal const val CRONET_CONNECTION_TYPE_NONE = 6
+internal const val CRONET_CONNECTION_SUBTYPE_UNKNOWN = 0
+internal const val CRONET_CONNECTION_SUBTYPE_NONE = 1
+
+// Media3 / ExoPlayer C.NETWORK_TYPE_* constants
+internal const val MEDIA3_NETWORK_TYPE_OFFLINE = 1
+internal const val MEDIA3_NETWORK_TYPE_WIFI = 2
+
 /**
  * Matches YouTube Music's `Application.onCreate()` to initialize the runtime settings extension.
  */
@@ -120,5 +130,102 @@ internal object IsNetworkTypeFingerprint : Fingerprint(
         methodCall(parameters = listOf(), returnType = "Landroid/net/NetworkInfo;"),
         opcode(Opcode.MOVE_RESULT_OBJECT, InstructionLocation.MatchAfterImmediately()),
         methodCall(smali = "Landroid/net/NetworkInfo;->getType()I"),
+    )
+)
+
+/**
+ * Matches `org.chromium.net.ConnectivityManagerWrapper$NetworkState.isConnected()`.
+ *
+ * Anchors the Cronet `NetworkState` class and captures its `mConnected` boolean field
+ * (`instructionMatches[0]`) so sibling methods can inspect the raw connection state
+ * without being affected by the patched `isConnected()` return value.
+ */
+internal object CronetNetworkStateIsConnectedFingerprint : Fingerprint(
+    definingClass = "Lorg/chromium/net/ConnectivityManagerWrapper\$NetworkState;",
+    name = "isConnected",
+    isStatic = false,
+    returnType = "Z",
+    parameters = listOf(),
+    filters = listOf(
+        fieldAccess(opcode = Opcode.IGET_BOOLEAN, definingClass = "this"),
+    )
+)
+
+/**
+ * Matches `org.chromium.net.ConnectivityManagerWrapper$NetworkState.getConnectionType()`.
+ */
+internal object CronetNetworkStateConnectionTypeFingerprint : Fingerprint(
+    name = "getConnectionType",
+    isStatic = false,
+    returnType = "I",
+    parameters = listOf(),
+    filters = listOf(
+        literal(CRONET_CONNECTION_TYPE_NONE),
+    )
+)
+
+/**
+ * Matches `org.chromium.net.ConnectivityManagerWrapper$NetworkState.getConnectionSubtype()`.
+ */
+internal object CronetNetworkStateConnectionSubtypeFingerprint : Fingerprint(
+    name = "getConnectionSubtype",
+    isStatic = false,
+    returnType = "I",
+    parameters = listOf(),
+    filters = listOf(
+        literal(CRONET_CONNECTION_SUBTYPE_NONE),
+    )
+)
+
+/**
+ * Matches `org.chromium.net.NetworkActiveNotifier.isDefaultNetworkActive()`.
+ *
+ * Filter matches:
+ * - [0]: `iget-object` reading `mConnectivityManager` on `this`
+ * - [1]: `ConnectivityManager.isDefaultNetworkActive()`
+ */
+internal object CronetNetworkActiveNotifierFingerprint : Fingerprint(
+    definingClass = "Lorg/chromium/net/NetworkActiveNotifier;",
+    name = "isDefaultNetworkActive",
+    isStatic = false,
+    returnType = "Z",
+    parameters = listOf(),
+    filters = listOf(
+        fieldAccess(
+            opcode = Opcode.IGET_OBJECT,
+            definingClass = "this",
+            type = "Landroid/net/ConnectivityManager;",
+        ),
+        methodCall(smali = "Landroid/net/ConnectivityManager;->isDefaultNetworkActive()Z"),
+    )
+)
+
+/**
+ * Matches Media3 / ExoPlayer's `NetworkTypeObserver` connectivity-change runnable (`run()V`).
+ *
+ * Filter matches:
+ * - [0]: `"connectivity"`
+ * - [1]: `ConnectivityManager.getActiveNetworkInfo()`
+ * - [2]: `NetworkInfo.isConnected()`
+ * - [3]: `NetworkInfo.getType()`
+ * - [4]: `NetworkInfo.getSubtype()`
+ * - [5]: `"phone"`
+ * - [6]: call to `NetworkTypeObserver.updateNetworkType(int)`
+ * - [7]: `"android.net.conn.CONNECTIVITY_CHANGE"`
+ */
+internal object Media3NetworkTypeReceiverFingerprint : Fingerprint(
+    name = "run",
+    isStatic = false,
+    returnType = "V",
+    parameters = listOf(),
+    filters = listOf(
+        string("connectivity"),
+        methodCall(smali = "Landroid/net/ConnectivityManager;->getActiveNetworkInfo()Landroid/net/NetworkInfo;"),
+        methodCall(smali = "Landroid/net/NetworkInfo;->isConnected()Z"),
+        methodCall(smali = "Landroid/net/NetworkInfo;->getType()I"),
+        methodCall(smali = "Landroid/net/NetworkInfo;->getSubtype()I"),
+        string("phone"),
+        methodCall(parameters = listOf("I"), returnType = "V"),
+        string("android.net.conn.CONNECTIVITY_CHANGE"),
     )
 )

@@ -57,7 +57,7 @@ private fun XmlElement.appendBypassSwitchPreference() {
 @Suppress("unused")
 val bypassOfflineCheckPatch = patch(
     name = "Bypass reverse tethering offline check",
-    description = "Forces YouTube Music connectivity checks to report an online unmetered Wi-Fi state when ConnectivityManager has no active Network. Toggleable under Morphe -> Advanced settings."
+    description = "Forces YouTube Music, Cronet, and Media3 connectivity checks to report an online unmetered Wi-Fi state when ConnectivityManager has no active Network, helping prevent playback from stalling around 10 seconds. Toggleable under Morphe -> Advanced -> Bypass streaming offline check."
 ) {
     compatibleWith(COMPATIBILITY_YOUTUBE_MUSIC)
 
@@ -191,39 +191,120 @@ val bypassOfflineCheckPatch = patch(
             """.trimIndent()
         )
 
-        // 6. Add localized preference strings (English default + Korean) without decoding full strings.xml.
+        // 6. Cronet NetworkState bypass: when Android has no active Network, Cronet builds a
+        //    NetworkState with mConnected=false, causing native NetworkChangeNotifier::IsOffline()
+        //    to report CONNECTION_NONE (6) and abort/stall mid-stream retries, QUIC->TCP fallbacks,
+        //    and DNS re-resolutions around ~10s into playback. Override only the state getters when
+        //    mConnected is false while leaving getDefaultNetwork()/getDefaultNetId() untouched so
+        //    Cronet keeps defaultNetId=-1 and never calls network.bindSocket() on a fake netId.
+        val cronetNetworkStateClassDef = CronetNetworkStateIsConnectedFingerprint.classDef
+        val cronetConnectedField = CronetNetworkStateIsConnectedFingerprint.instructionMatches[0].fieldReference
+        CronetNetworkStateConnectionTypeFingerprint.match(cronetNetworkStateClassDef).method.addInstructions(
+            0,
+            """
+                invoke-static {}, $EXTENSION_CLASS->isBypassEnabled()Z
+                move-result t0
+                if-eqz t0, :original
+                move-object/from16 t0, p0
+                iget-boolean t0, t0, $cronetConnectedField
+                if-nez t0, :original
+                const/4 t0, $CRONET_CONNECTION_TYPE_WIFI
+                return t0
+                :original
+            """.trimIndent()
+        )
+        CronetNetworkStateConnectionSubtypeFingerprint.match(cronetNetworkStateClassDef).method.addInstructions(
+            0,
+            """
+                invoke-static {}, $EXTENSION_CLASS->isBypassEnabled()Z
+                move-result t0
+                if-eqz t0, :original
+                move-object/from16 t0, p0
+                iget-boolean t0, t0, $cronetConnectedField
+                if-nez t0, :original
+                const/4 t0, $CRONET_CONNECTION_SUBTYPE_UNKNOWN
+                return t0
+                :original
+            """.trimIndent()
+        )
+        CronetNetworkStateIsConnectedFingerprint.method.addInstructions(0, forceOnlineGuard)
+
+        // 7. Cronet NetworkActiveNotifier bypass: when no active Android Network is registered,
+        //    report the default network as active so Cronet does not defer/stall network activity.
+        val cronetActiveCmField = CronetNetworkActiveNotifierFingerprint.instructionMatches[0].fieldReference
+        CronetNetworkActiveNotifierFingerprint.method.addInstructions(
+            0,
+            """
+                invoke-static {}, $EXTENSION_CLASS->isBypassEnabled()Z
+                move-result t0
+                if-eqz t0, :original
+                move-object/from16 t0, p0
+                iget-object t0, t0, $cronetActiveCmField
+                if-eqz t0, :force_active
+                invoke-virtual { t0 }, Landroid/net/ConnectivityManager;->getActiveNetwork()Landroid/net/Network;
+                move-result-object t0
+                if-eqz t0, :force_active
+                goto :original
+                :force_active
+                const/4 t0, 0x1
+                return t0
+                :original
+            """.trimIndent()
+        )
+
+        // 8. Media3 / ExoPlayer NetworkTypeObserver bypass: Media3 queries ConnectivityManager
+        //    directly on CONNECTIVITY_CHANGE and reports NETWORK_TYPE_OFFLINE (1) to
+        //    DefaultBandwidthMeter and MediaMetricsListener. Remap NETWORK_TYPE_OFFLINE (1) to
+        //    NETWORK_TYPE_WIFI (2) when enabled while leaving all real network types untouched.
+        val media3UpdateNetworkTypeMethod = Media3NetworkTypeReceiverFingerprint.instructionMatches[6].getMethodCalled()
+        media3UpdateNetworkTypeMethod.addInstructions(
+            0,
+            """
+                invoke-static {}, $EXTENSION_CLASS->isBypassEnabled()Z
+                move-result t0
+                if-eqz t0, :original
+                const/4 t0, $MEDIA3_NETWORK_TYPE_OFFLINE
+                move/from16 t1, p1
+                if-ne t1, t0, :original
+                const/4 t0, $MEDIA3_NETWORK_TYPE_WIFI
+                move/from16 p1, t0
+                :original
+            """.trimIndent()
+        )
+
+        // 9. Add localized preference strings (English default + Korean) without decoding full strings.xml.
         resourceXml("res/values/strings.xml", copy = false).use { strings ->
             strings.root.appendChild("string") {
                 setAttribute("name", TITLE_RES_NAME)
-                text = "Bypass reverse tethering offline check"
+                text = "Bypass streaming offline check"
             }
             strings.root.appendChild("string") {
                 setAttribute("name", SUMMARY_ON_RES_NAME)
-                text = "Report an online unmetered Wi-Fi state when no active Android network is registered."
+                text = "Report an online unmetered Wi-Fi state across app, Cronet, and Media3 layers when no active Android network is registered. Helps resolve playback stalling around 10 seconds over reverse tethering."
             }
             strings.root.appendChild("string") {
                 setAttribute("name", SUMMARY_OFF_RES_NAME)
-                text = "Use YouTube Music\\'s default Android connectivity checks."
+                text = "Use YouTube Music\\'s default Android connectivity checks. Reverse tethering may trigger offline blocks or playback stalling around 10 seconds."
             }
         }
 
         resourceXml("res/values-ko/strings.xml", copy = false).use { strings ->
             strings.root.appendChild("string") {
                 setAttribute("name", TITLE_RES_NAME)
-                text = "리버스 테더링 오프라인 감지 우회"
+                text = "스트리밍 오프라인 감지 우회"
             }
             strings.root.appendChild("string") {
                 setAttribute("name", SUMMARY_ON_RES_NAME)
-                text = "활성 Android 네트워크가 없을 때 온라인(비과금 Wi-Fi) 상태로 보고합니다."
+                text = "활성 Android 네트워크가 없을 때도 앱·Cronet·Media3를 온라인(비과금 Wi-Fi) 상태로 보고합니다. 리버스 테더링 환경에서 재생이 10초 부근에서 멈추는 현상을 해결할 수 있습니다."
             }
             strings.root.appendChild("string") {
                 setAttribute("name", SUMMARY_OFF_RES_NAME)
-                text = "YouTube Music의 기본 Android 네트워크 연결 감지를 사용합니다."
+                text = "YouTube Music의 기본 Android 네트워크 연결 감지를 사용합니다. 리버스 테더링 환경에서는 오프라인 차단이나 10초 부근 재생 멈춤이 발생할 수 있습니다."
             }
         }
 
-        // 7. Declare our SwitchPreference via Morphe's official add-on preferences file so
-        //    official Morphe SettingsPatch merges it into Morphe -> Advanced (Misc) in finalize.
+        // 10. Declare our SwitchPreference via Morphe's official add-on preferences file so
+        //     official Morphe SettingsPatch merges it into Morphe -> Advanced (Misc) in finalize.
         val addonFile = resourceFile(ADD_ON_PREFERENCES_FILE_PATH, false)
         if (!addonFile.exists()) {
             addonFile.parentFile?.mkdirs()
