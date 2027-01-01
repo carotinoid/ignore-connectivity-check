@@ -46,6 +46,13 @@ Because Simple mode only allows one patch source per app, enable **Expert mode**
 4. Switch to the **Ignore Connectivity Check Patches** tab and enable **Bypass reverse tethering offline check**.
 5. Confirm the multi-source prompt and patch the APK.
 
+### In-App Toggle
+
+When applied alongside official Morphe Patches (including the Settings patch), you can toggle the bypass on or off at runtime inside YouTube Music:
+
+- **Settings → Morphe → Advanced → Bypass reverse tethering offline check** (enabled by default; localized in English and Korean).
+- When applied standalone without official Morphe Patches, the bypass stays enabled by default with no error.
+
 ## Patches List
 
 <!-- PATCHES_START -->

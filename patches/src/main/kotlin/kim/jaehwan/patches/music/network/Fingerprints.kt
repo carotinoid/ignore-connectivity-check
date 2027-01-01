@@ -6,6 +6,7 @@ import app.morphe.patcher.fieldAccess
 import app.morphe.patcher.literal
 import app.morphe.patcher.methodCall
 import app.morphe.patcher.opcode
+import app.morphe.patcher.string
 import com.android.tools.smali.dexlib2.Opcode
 
 internal const val CONNECTION_TYPE_NONE = 2
@@ -14,6 +15,18 @@ internal const val CONNECTION_TYPE_WIFI_METERED = 10
 
 internal const val DETAILED_NETWORK_TYPE_WIFI = 117
 internal const val DETAILED_NETWORK_TYPE_DISCONNECTED = 123
+
+/**
+ * Matches YouTube Music's `Application.onCreate()` to initialize the runtime settings extension.
+ */
+internal object YouTubeMusicApplicationInitFingerprint : Fingerprint(
+    name = "onCreate",
+    returnType = "V",
+    parameters = listOf(),
+    filters = listOf(
+        string("activity"),
+    )
+)
 
 /**
  * Matches YouTube Music's `NetworkStatus.getDetailedNetworkType(NetworkInfo)` method.
