@@ -1,3 +1,9 @@
+## [1.1.2](https://github.com/carotinoid/ignore-connectivity-check/compare/v1.1.1...v1.1.2) (2027-01-01)
+
+### 🐛 Bug Fixes
+
+* Bypass official Morphe Utils offline checks and force bundled Cronet provider ([66ad086](https://github.com/carotinoid/ignore-connectivity-check/commit/66ad08683003426520f1c45ffde3273278288965))
+
 ## [1.1.1](https://github.com/carotinoid/ignore-connectivity-check/compare/v1.1.0...v1.1.1) (2027-01-01)
 
 ### 🐛 Bug Fixes

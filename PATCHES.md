@@ -1,6 +1,6 @@
 # Patches
 
-> Generated from `patches-list.json` — **v1.1.1** (`main`) · **1 patch** across **1 app** · back to [README](README.md)
+> Generated from `patches-list.json` — **v1.1.2** (`main`) · **1 patch** across **1 app** · back to [README](README.md)
 
 ---
 
@@ -10,6 +10,6 @@
 
 | Patch | Details |
 |---|---|
-| **Bypass reverse tethering offline check** | Forces YouTube Music, Cronet, and Media3 connectivity checks to report an online unmetered Wi-Fi state when ConnectivityManager has no active Network, helping prevent playback from stalling around 10 seconds. Toggleable under Morphe -&gt; Advanced -&gt; Bypass streaming offline check. |
+| **Bypass reverse tethering offline check** | Forces YouTube Music, bundled Cronet, Media3, and official Morphe extension connectivity checks to report an online unmetered Wi-Fi state when ConnectivityManager has no active Network, resolving offline blocks and ~10-second playback stalls. Toggleable under Morphe -&gt; Advanced -&gt; Bypass streaming offline check. |
 
 ---
