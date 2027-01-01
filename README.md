@@ -21,6 +21,17 @@ It patches only YouTube Music's internal `NetworkStatus` wrapper class at the by
 | `isActiveNetworkMetered()` | Returns `false` (unmetered, avoiding AOSP's `true` default when no network is active) | Unchanged (preserves real metered detection) |
 | `isNetworkType(int)` | Returns `true` for `TYPE_WIFI (1)` and `false` for other types | Unchanged |
 
+## Supported Versions
+
+| YouTube Music version | Status |
+| --- | --- |
+| 9.50.51 | Verified (validated with Morphe Desktop + SDK verification) |
+| 9.35.54 | Verified (the version used by current Morphe Patches) |
+| 9.51.51, 9.44.56, 9.40.51, 9.15.51 | Experimental (9.51.51 was validated on a Morphe-patched APK only) |
+| Any other version | Experimental (fingerprints may not match) |
+
+Always use an unmodified stock APK for the best results.
+
 ## How to Use
 
 ### Option A: Add GitHub Source in Morphe Manager (Recommended)
@@ -48,10 +59,13 @@ Because Simple mode only allows one patch source per app, enable **Expert mode**
 
 ### In-App Toggle
 
-When applied alongside official Morphe Patches (including the Settings patch), you can toggle the bypass on or off at runtime inside YouTube Music:
+When applied alongside official Morphe Patches (including the Settings patch), you can turn the bypass on or off at runtime inside YouTube Music:
 
 - **Settings → Morphe → Advanced → Bypass reverse tethering offline check** (enabled by default; localized in English and Korean).
-- When applied standalone without official Morphe Patches, the bypass stays enabled by default with no error.
+- The setting is stored in Morphe's `morphe_prefs` and read at app start, so **restart YouTube Music** after changing it.
+- When switched off, the original, unpatched connectivity logic runs.
+- When applied standalone without official Morphe Patches (or if the Settings patch is missing), no toggle is shown and the bypass stays permanently enabled, with no error.
+- If the APK is already Morphe-patched, the toggle is merged directly into the existing Morphe settings.
 
 ## Patches List
 
