@@ -17,5 +17,5 @@ dependencies {
 }
 
 android {
-    namespace = "app.template.extension"
+    namespace = "kim.jaehwan.extension"
 }

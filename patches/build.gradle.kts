@@ -10,17 +10,16 @@ plugins {
     alias(libs.plugins.animalsniffer)
 }
 
-group = "app.template"
+group = "kim.jaehwan.patches"
 
 patches {
-    // TODO: Update this section with your project details.
     about {
-        name = "UserXYZ Patches"
-        description = "Patches for apps I like"
-        source = "git@github.com:UserXYZ/morphe-patches.git"
-        author = "Awesome dev"
-        contact = "na"
-        website = "na"
+        name = "Ignore Connectivity Check Patches"
+        description = "Custom Morphe patches for YouTube Music to bypass offline connectivity checks in reverse tethering environments."
+        source = "git@github.com:carotinoid/ignore-connectivity-check.git"
+        author = "Kim Jaehwan"
+        contact = "me@jaehwan.kim"
+        website = "https://github.com/carotinoid/ignore-connectivity-check"
         license = "GPLv3"
     }
 }
