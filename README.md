@@ -35,6 +35,9 @@ Always use an unmodified stock APK for the best results.
 
 ## How to Use
 
+> [!TIP]
+> **Recommended:** Apply this patch **together with the official [Morphe Patches](https://morphe.software/)** (using Expert mode in Morphe Manager) rather than standalone. Combining them provides the in-app runtime toggle (**Settings → Morphe → Advanced**) as well as official Morphe features such as GMSCore support, stream spoofing, ad blocking, and background playback.
+
 ### Option A: Add GitHub Source in Morphe Manager (Recommended)
 
 Click the button below, or manually add `https://github.com/carotinoid/ignore-connectivity-check` in **Morphe Manager → Sources → `+`**:
@@ -48,9 +51,9 @@ Click the button below, or manually add `https://github.com/carotinoid/ignore-co
 1. Build the bundle locally (see [Building Locally](#building-locally)) and copy `patches/build/libs/patches-*.mpp` to your Android device.
 2. Open **Morphe Manager → Sources → `+`** and select the local `.mpp` file.
 
-### Applying Alongside Official Morphe Patches
+### Applying Alongside Official Morphe Patches (Recommended)
 
-Because Simple mode only allows one patch source per app, enable **Expert mode** to combine this patch with official Morphe Patches (ad blocking, background playback, GMSCore support, etc.):
+Using this patch alongside the official Morphe Patches is **strongly recommended**. Because Simple mode only allows one patch source per app, enable **Expert mode** to combine both sources in a single pass:
 
 1. Open **Morphe Manager → Settings → Patching** and enable **Expert mode**.
 2. Select **YouTube Music** and provide an unmodified stock APK matching a supported version.
