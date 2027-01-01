@@ -1,3 +1,9 @@
+## [1.1.1](https://github.com/carotinoid/ignore-connectivity-check/compare/v1.1.0...v1.1.1) (2027-01-01)
+
+### 🐛 Bug Fixes
+
+* Bypass Cronet and Media3 offline checks to prevent ~10s playback stalls ([2cbf22f](https://github.com/carotinoid/ignore-connectivity-check/commit/2cbf22f4387fa41f469dcfb0a7b560f679a4d724))
+
 ## [1.1.0](https://github.com/carotinoid/ignore-connectivity-check/compare/v1.0.0...v1.1.0) (2027-01-01)
 
 ### ✨ New Features

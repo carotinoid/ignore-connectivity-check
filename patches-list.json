@@ -1,10 +1,10 @@
 {
   "NOTE": "Do NOT manually edit this file. This file is automatically updated when semantic release (release.yml) runs. Manually editing this file can break your releases and break third party tools that use this file. If you are not using semantic release, then on every release regenerate this file by running \"./gradlew generatePatchesList\" and commit patches-list.json with patches-bundle.json",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "patches": [
     {
       "name": "Bypass reverse tethering offline check",
-      "description": "Forces YouTube Music connectivity checks to report an online unmetered Wi-Fi state when ConnectivityManager has no active Network. Toggleable under Morphe -> Advanced settings.",
+      "description": "Forces YouTube Music, Cronet, and Media3 connectivity checks to report an online unmetered Wi-Fi state when ConnectivityManager has no active Network, helping prevent playback from stalling around 10 seconds. Toggleable under Morphe -> Advanced -> Bypass streaming offline check.",
       "default": true,
       "category": null,
       "compatiblePackages": [
