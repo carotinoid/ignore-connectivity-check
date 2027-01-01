@@ -9,7 +9,7 @@ plugins {
 }
 
 android {
-    namespace = "app.template.extension.stub"
+    namespace = "kim.jaehwan.extension.stub"
     compileSdk = 37
 
     defaultConfig {

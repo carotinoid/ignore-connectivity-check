@@ -1,0 +1,109 @@
+package kim.jaehwan.patches.music.network
+
+import app.morphe.patcher.Fingerprint
+import app.morphe.patcher.InstructionLocation
+import app.morphe.patcher.fieldAccess
+import app.morphe.patcher.literal
+import app.morphe.patcher.methodCall
+import app.morphe.patcher.opcode
+import com.android.tools.smali.dexlib2.Opcode
+
+internal const val CONNECTION_TYPE_NONE = 2
+internal const val CONNECTION_TYPE_WIFI = 3
+internal const val CONNECTION_TYPE_WIFI_METERED = 10
+
+internal const val DETAILED_NETWORK_TYPE_WIFI = 117
+internal const val DETAILED_NETWORK_TYPE_DISCONNECTED = 123
+
+/**
+ * Matches YouTube Music's `NetworkStatus.getDetailedNetworkType(NetworkInfo)` method.
+ *
+ * This method uniquely anchors the obfuscated `NetworkStatus` implementation class across
+ * YouTube Music versions, allowing all sibling connectivity check methods in the same class
+ * to be matched directly via `Fingerprint.match(classDef)`.
+ */
+internal object DetailedNetworkTypeFingerprint : Fingerprint(
+    isStatic = false,
+    returnType = "I",
+    parameters = listOf("Landroid/net/NetworkInfo;"),
+    filters = listOf(
+        methodCall(smali = "Landroid/net/NetworkInfo;->isConnected()Z"),
+        methodCall(smali = "Landroid/net/NetworkInfo;->getType()I"),
+        methodCall(smali = "Landroid/net/NetworkInfo;->getSubtype()I"),
+        literal(DETAILED_NETWORK_TYPE_WIFI),
+        literal(DETAILED_NETWORK_TYPE_DISCONNECTED),
+    )
+)
+
+/**
+ * Matches `NetworkStatus.isConnectedOrConnecting()` inside the anchored `NetworkStatus` class.
+ */
+internal object IsConnectedOrConnectingFingerprint : Fingerprint(
+    isStatic = false,
+    returnType = "Z",
+    parameters = listOf(),
+    filters = listOf(
+        methodCall(smali = "Landroid/net/NetworkInfo;->isConnectedOrConnecting()Z"),
+    )
+)
+
+/**
+ * Matches `NetworkStatus.isConnected()` inside the anchored `NetworkStatus` class.
+ */
+internal object IsConnectedFingerprint : Fingerprint(
+    isStatic = false,
+    returnType = "Z",
+    parameters = listOf(),
+    filters = listOf(
+        methodCall(smali = "Landroid/net/NetworkInfo;->isConnected()Z"),
+    )
+)
+
+/**
+ * Matches `NetworkStatus.getConnectionType()` inside the anchored `NetworkStatus` class.
+ *
+ * Filter matches:
+ * - [0]: `iget-object` reading the `NetworkProvider` field on `this`
+ * - [1]: call to `NetworkProvider.getActiveNetworkInfo()` returning `NetworkInfo`
+ * - [2]: `const` loading [CONNECTION_TYPE_NONE] (offline fallback)
+ * - [3]: `NetworkInfo.getType()`
+ * - [4]: call to `this.isActiveNetworkMetered()` (used to distinguish Wi-Fi unmetered vs metered)
+ * - [5]: `const` loading [CONNECTION_TYPE_WIFI]
+ * - [6]: `const` loading [CONNECTION_TYPE_WIFI_METERED]
+ * - [7]: `NetworkInfo.getSubtype()`
+ */
+internal object ConnectionTypeFingerprint : Fingerprint(
+    isStatic = false,
+    returnType = "I",
+    parameters = listOf(),
+    filters = listOf(
+        fieldAccess(opcode = Opcode.IGET_OBJECT, definingClass = "this"),
+        methodCall(returnType = "Landroid/net/NetworkInfo;"),
+        literal(CONNECTION_TYPE_NONE),
+        methodCall(smali = "Landroid/net/NetworkInfo;->getType()I"),
+        methodCall(definingClass = "this", parameters = listOf(), returnType = "Z"),
+        literal(CONNECTION_TYPE_WIFI),
+        literal(CONNECTION_TYPE_WIFI_METERED),
+        methodCall(smali = "Landroid/net/NetworkInfo;->getSubtype()I"),
+    )
+)
+
+/**
+ * Matches `NetworkStatus.isNetworkType(int)` inside the anchored `NetworkStatus` class
+ * (called to check `TYPE_WIFI`, `TYPE_MOBILE`, `TYPE_ETHERNET`).
+ *
+ * Filter matches:
+ * - [0]: call to `NetworkProvider.getActiveNetworkInfo()`
+ * - [1]: `move-result-object` storing the returned `NetworkInfo`
+ * - [2]: `NetworkInfo.getType()`
+ */
+internal object IsNetworkTypeFingerprint : Fingerprint(
+    isStatic = false,
+    returnType = "Z",
+    parameters = listOf("I"),
+    filters = listOf(
+        methodCall(returnType = "Landroid/net/NetworkInfo;"),
+        opcode(Opcode.MOVE_RESULT_OBJECT, InstructionLocation.MatchAfterImmediately()),
+        methodCall(smali = "Landroid/net/NetworkInfo;->getType()I"),
+    )
+)
