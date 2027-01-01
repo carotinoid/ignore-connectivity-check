@@ -1,7 +1,7 @@
 {
-  "created_at": "2027-01-01T13:33:31",
-  "description": "## [1.1.1](https://github.com/carotinoid/ignore-connectivity-check/compare/v1.1.0...v1.1.1) (2027-01-01)\n\n### 🐛 Bug Fixes\n\n* Bypass Cronet and Media3 offline checks to prevent ~10s playback stalls ([2cbf22f](https://github.com/carotinoid/ignore-connectivity-check/commit/2cbf22f4387fa41f469dcfb0a7b560f679a4d724))",
-  "download_url": "https://github.com/carotinoid/ignore-connectivity-check/releases/download/v1.1.1/patches-1.1.1.mpp",
+  "created_at": "2027-01-01T14:19:25",
+  "description": "## [1.1.2](https://github.com/carotinoid/ignore-connectivity-check/compare/v1.1.1...v1.1.2) (2027-01-01)\n\n### 🐛 Bug Fixes\n\n* Bypass official Morphe Utils offline checks and force bundled Cronet provider ([66ad086](https://github.com/carotinoid/ignore-connectivity-check/commit/66ad08683003426520f1c45ffde3273278288965))",
+  "download_url": "https://github.com/carotinoid/ignore-connectivity-check/releases/download/v1.1.2/patches-1.1.2.mpp",
   "signature_download_url": "",
-  "version": "1.1.1"
+  "version": "1.1.2"
 }
