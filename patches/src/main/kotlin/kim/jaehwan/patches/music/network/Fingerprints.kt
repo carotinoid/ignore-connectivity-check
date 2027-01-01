@@ -229,3 +229,93 @@ internal object Media3NetworkTypeReceiverFingerprint : Fingerprint(
         string("android.net.conn.CONNECTIVITY_CHANGE"),
     )
 )
+
+/**
+ * Matches `org.chromium.net.impl.HttpEngineNativeProvider.isEnabled()` and captures its
+ * static availability helper (`instructionMatches[0]`, e.g. `HttpEngineNativeProvider.a()Z`)
+ * which is also called by `NativeCronetProvider` to decide whether to delegate to OS `HttpEngine`.
+ * Matching via `isEnabled()` avoids relying on `SdkExtensions.getExtensionVersion` directly,
+ * which R8 outlines into `$$ExternalSyntheticApiModelOutline*` helpers.
+ */
+internal object HttpEngineNativeIsEnabledFingerprint : Fingerprint(
+    definingClass = "Lorg/chromium/net/impl/HttpEngineNativeProvider;",
+    name = "isEnabled",
+    isStatic = false,
+    returnType = "Z",
+    parameters = listOf(),
+    filters = listOf(
+        methodCall(definingClass = "this", parameters = listOf(), returnType = "Z"),
+    )
+)
+
+/**
+ * Matches `com.google.android.gms.net.PlayServicesCronetProvider.isEnabled()`.
+ */
+internal object PlayServicesCronetIsEnabledFingerprint : Fingerprint(
+    definingClass = "Lcom/google/android/gms/net/PlayServicesCronetProvider;",
+    name = "isEnabled",
+    isStatic = false,
+    returnType = "Z",
+    parameters = listOf(),
+)
+
+/**
+ * Anchors YouTube Music's obfuscated GMS Core Cronet loader helper class
+ * (e.g. `Lsug;` in 9.35.54, `Lthn;` in 9.50.51, `Ltpu;` in 9.51.51).
+ */
+internal object GmsCronetLoaderErrorFingerprint : Fingerprint(
+    isStatic = false,
+    returnType = "V",
+    parameters = listOf("Ljava/lang/Throwable;"),
+    filters = listOf(
+        string("Unexpected error when loading Cronet from GMS Core"),
+    )
+)
+
+/**
+ * Matches the GMS Core Cronet availability check (`()Z`) inside the anchored loader helper class.
+ */
+internal object GmsCronetLoaderIsAvailableFingerprint : Fingerprint(
+    isStatic = false,
+    returnType = "Z",
+    parameters = listOf(),
+    filters = listOf(
+        methodCall(smali = "Ljava/util/concurrent/Future;->isDone()Z"),
+    )
+)
+
+/**
+ * Optionally matches official Morphe's `Utils.getNetworkType()` (when combined with official
+ * Morphe Patches). `Utils.isNetworkConnected()` delegates directly to this method and guards
+ * `SpoofVideoStreamsPatch`, `StreamingDataRequest`, `PoTokenManager`, `BotGuardManager`,
+ * `JavaScriptManager`, `VisitorIdRequester`, and SponsorBlock.
+ *
+ * Filter matches:
+ * - [0]: `ConnectivityManager.getActiveNetworkInfo()`
+ * - [1]: `move-result-object` storing the returned `NetworkInfo`
+ * - [2]: `NetworkInfo.isConnected()`
+ */
+internal object MorpheUtilsGetNetworkTypeFingerprint : Fingerprint(
+    definingClass = "Lapp/morphe/extension/shared/Utils;",
+    name = "getNetworkType",
+    isStatic = true,
+    returnType = "Lapp/morphe/extension/shared/Utils\$NetworkType;",
+    parameters = listOf(),
+    filters = listOf(
+        methodCall(smali = "Landroid/net/ConnectivityManager;->getActiveNetworkInfo()Landroid/net/NetworkInfo;"),
+        opcode(Opcode.MOVE_RESULT_OBJECT, InstructionLocation.MatchAfterImmediately()),
+        methodCall(smali = "Landroid/net/NetworkInfo;->isConnected()Z"),
+    )
+)
+
+/**
+ * Optionally matches official Morphe's `NetworkReconnect.isOnline()`, which checks
+ * `ConnectivityManager.getActiveNetwork()` and `NET_CAPABILITY_VALIDATED` directly.
+ */
+internal object MorpheNetworkReconnectIsOnlineFingerprint : Fingerprint(
+    definingClass = "Lapp/morphe/extension/shared/requests/NetworkReconnect;",
+    name = "isOnline",
+    isStatic = true,
+    returnType = "Z",
+    parameters = listOf(),
+)

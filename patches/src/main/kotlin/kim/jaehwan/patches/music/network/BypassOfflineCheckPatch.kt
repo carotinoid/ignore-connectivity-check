@@ -57,7 +57,7 @@ private fun XmlElement.appendBypassSwitchPreference() {
 @Suppress("unused")
 val bypassOfflineCheckPatch = patch(
     name = "Bypass reverse tethering offline check",
-    description = "Forces YouTube Music, Cronet, and Media3 connectivity checks to report an online unmetered Wi-Fi state when ConnectivityManager has no active Network, helping prevent playback from stalling around 10 seconds. Toggleable under Morphe -> Advanced -> Bypass streaming offline check."
+    description = "Forces YouTube Music, bundled Cronet, Media3, and official Morphe extension connectivity checks to report an online unmetered Wi-Fi state when ConnectivityManager has no active Network, resolving offline blocks and ~10-second playback stalls. Toggleable under Morphe -> Advanced -> Bypass streaming offline check."
 ) {
     compatibleWith(COMPATIBILITY_YOUTUBE_MUSIC)
 
@@ -272,7 +272,30 @@ val bypassOfflineCheckPatch = patch(
             """.trimIndent()
         )
 
-        // 9. Add localized preference strings (English default + Korean) without decoding full strings.xml.
+        // 9. Prefer YouTube Music's app-packaged native Cronet provider (libcronet.*.so) when
+        //    enabled so Android OS HttpEngine and GMS Dynamite Cronet do not bypass our patched
+        //    org.chromium.net.ConnectivityManagerWrapper$NetworkState and NetworkActiveNotifier.
+        val forceDisableWhenBypassEnabled = """
+            invoke-static {}, $EXTENSION_CLASS->isBypassEnabled()Z
+            move-result t0
+            if-eqz t0, :original
+            const/4 t0, 0x0
+            return t0
+            :original
+        """.trimIndent()
+        HttpEngineNativeIsEnabledFingerprint.matchOrNull()?.instructionMatches?.get(0)?.getMethodCalled()?.addInstructions(
+            0,
+            forceDisableWhenBypassEnabled
+        )
+        PlayServicesCronetIsEnabledFingerprint.matchOrNull()?.method?.addInstructions(0, forceDisableWhenBypassEnabled)
+        GmsCronetLoaderErrorFingerprint.matchOrNull()?.classDef?.let { loaderClassDef ->
+            GmsCronetLoaderIsAvailableFingerprint.matchOrNull(loaderClassDef)?.method?.addInstructions(
+                0,
+                forceDisableWhenBypassEnabled
+            )
+        }
+
+        // 10. Add localized preference strings (English default + Korean) without decoding full strings.xml.
         resourceXml("res/values/strings.xml", copy = false).use { strings ->
             strings.root.appendChild("string") {
                 setAttribute("name", TITLE_RES_NAME)
@@ -280,7 +303,7 @@ val bypassOfflineCheckPatch = patch(
             }
             strings.root.appendChild("string") {
                 setAttribute("name", SUMMARY_ON_RES_NAME)
-                text = "Report an online unmetered Wi-Fi state across app, Cronet, and Media3 layers when no active Android network is registered. Helps resolve playback stalling around 10 seconds over reverse tethering."
+                text = "Report an online unmetered Wi-Fi state across app, Cronet, Media3, and Morphe layers when no active Android network is registered. Helps resolve playback stalling around 10 seconds over reverse tethering."
             }
             strings.root.appendChild("string") {
                 setAttribute("name", SUMMARY_OFF_RES_NAME)
@@ -295,7 +318,7 @@ val bypassOfflineCheckPatch = patch(
             }
             strings.root.appendChild("string") {
                 setAttribute("name", SUMMARY_ON_RES_NAME)
-                text = "활성 Android 네트워크가 없을 때도 앱·Cronet·Media3를 온라인(비과금 Wi-Fi) 상태로 보고합니다. 리버스 테더링 환경에서 재생이 10초 부근에서 멈추는 현상을 해결할 수 있습니다."
+                text = "활성 Android 네트워크가 없을 때도 앱·Cronet·Media3·Morphe 확장을 온라인(비과금 Wi-Fi) 상태로 보고합니다. 리버스 테더링 환경에서 재생이 10초 부근에서 멈추는 현상을 해결할 수 있습니다."
             }
             strings.root.appendChild("string") {
                 setAttribute("name", SUMMARY_OFF_RES_NAME)
@@ -303,7 +326,7 @@ val bypassOfflineCheckPatch = patch(
             }
         }
 
-        // 10. Declare our SwitchPreference via Morphe's official add-on preferences file so
+        // 11. Declare our SwitchPreference via Morphe's official add-on preferences file so
         //     official Morphe SettingsPatch merges it into Morphe -> Advanced (Misc) in finalize.
         val addonFile = resourceFile(ADD_ON_PREFERENCES_FILE_PATH, false)
         if (!addonFile.exists()) {
@@ -321,6 +344,45 @@ val bypassOfflineCheckPatch = patch(
     }
 
     finalize {
+        // Patch official Morphe extension connectivity checks after all patches have merged their
+        // extensions. Without this, Morphe's Utils.isNetworkConnected() returns false under reverse
+        // tethering, causing SpoofVideoStreamsPatch, StreamingDataRequest, PoTokenManager,
+        // BotGuardManager, and JavaScriptManager to silently abort and fall back to unspoofed
+        // streams that stall around ~10 seconds.
+        MorpheUtilsGetNetworkTypeFingerprint.matchOrNull()?.let { match ->
+            val moveResultMatch = match.instructionMatches[1]
+            val infoRegister = moveResultMatch.getInstruction<OneRegisterInstruction>().registerA
+            match.method.addInstructions(
+                moveResultMatch.index + 1,
+                """
+                    invoke-static {}, $EXTENSION_CLASS->isBypassEnabled()Z
+                    move-result t0
+                    if-eqz t0, :has_network
+                    move-object/from16 t0, v$infoRegister
+                    if-eqz t0, :offline_other
+                    invoke-virtual { t0 }, Landroid/net/NetworkInfo;->isConnected()Z
+                    move-result t0
+                    if-nez t0, :has_network
+                    :offline_other
+                    sget-object t0, Lapp/morphe/extension/shared/Utils${'$'}NetworkType;->OTHER:Lapp/morphe/extension/shared/Utils${'$'}NetworkType;
+                    return-object t0
+                    :has_network
+                """.trimIndent()
+            )
+        }
+
+        MorpheNetworkReconnectIsOnlineFingerprint.matchOrNull()?.method?.addInstructions(
+            0,
+            """
+                invoke-static {}, $EXTENSION_CLASS->isBypassEnabled()Z
+                move-result t0
+                if-eqz t0, :original
+                const/4 t0, 0x1
+                return t0
+                :original
+            """.trimIndent()
+        )
+
         val addonFile = resourceFile(ADD_ON_PREFERENCES_FILE_PATH, false)
         if (!addonFile.exists()) {
             // Official Morphe SettingsPatch already merged and removed morphe_addon_prefs.xml.
