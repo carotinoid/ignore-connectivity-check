@@ -1,7 +1,7 @@
 {
-  "created_at": "2027-01-01T10:47:34",
-  "description": "## [1.1.0](https://github.com/carotinoid/ignore-connectivity-check/compare/v1.0.0...v1.1.0) (2027-01-01)\n\n### ✨ New Features\n\n* Add in-app Morphe settings toggle for offline check bypass ([09e3f50](https://github.com/carotinoid/ignore-connectivity-check/commit/09e3f50fc9ddcade1446a09ac027b09798bfe45d))\n\n### 🐛 Bug Fixes\n\n* Handle disconnected NetworkInfo and harden bytecode register safety ([eb06e5c](https://github.com/carotinoid/ignore-connectivity-check/commit/eb06e5cb2a7479f90e0b70458c054a1bab3b13f8))\n\n### 🚀 Updated App Support\n\n* Add verified support for YouTube Music 9.35.54 ([623b63a](https://github.com/carotinoid/ignore-connectivity-check/commit/623b63af4d0e57c0e39005df688d502e550ffa4b))",
-  "download_url": "https://github.com/carotinoid/ignore-connectivity-check/releases/download/v1.1.0/patches-1.1.0.mpp",
+  "created_at": "2027-01-01T13:33:31",
+  "description": "## [1.1.1](https://github.com/carotinoid/ignore-connectivity-check/compare/v1.1.0...v1.1.1) (2027-01-01)\n\n### 🐛 Bug Fixes\n\n* Bypass Cronet and Media3 offline checks to prevent ~10s playback stalls ([2cbf22f](https://github.com/carotinoid/ignore-connectivity-check/commit/2cbf22f4387fa41f469dcfb0a7b560f679a4d724))",
+  "download_url": "https://github.com/carotinoid/ignore-connectivity-check/releases/download/v1.1.1/patches-1.1.1.mpp",
   "signature_download_url": "",
-  "version": "1.1.0"
+  "version": "1.1.1"
 }
