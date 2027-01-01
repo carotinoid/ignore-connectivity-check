@@ -4,30 +4,27 @@ Custom [Morphe](https://morphe.software/) patch bundle for **YouTube Music** (`c
 
 ## Problem
 
-In Android reverse tethering setups based on kernel routing tables (where packets route over an external interface without registering a framework `Network`), TCP/UDP traffic works normally, yet Android's `ConnectivityManager.getActiveNetwork()` and `getActiveNetworkInfo()` return `null` (or a disconnected `NetworkInfo`). YouTube Music interprets this as an offline state and preemptively blocks feed loading, search, and audio streaming.
+In Android reverse tethering setups based on kernel routing tables (where packets route over an external interface without registering a framework `Network`), TCP/UDP traffic works normally, yet Android's `ConnectivityManager.getActiveNetwork()` and `getActiveNetworkInfo()` return `null` (or a disconnected `NetworkInfo`).
 
-## Architecture: Layer-Separated Bypass
+This causes two distinct failures in YouTube Music:
 
-Instead of spoofing a fake global `android.net.Network` object—which causes Cronet and ExoPlayer to fail with `ENETUNREACH` when calling `network.bindSocket()` against a non-existent kernel `netId`—this patch leaves Android framework APIs and Cronet (`org.chromium.net.ConnectivityManagerWrapper`) completely untouched.
+1. **Initial offline blocking:** YouTube Music's app-level `NetworkStatus` reports offline and blocks home feed loading, search, and playback start.
+2. **Playback stalling around ~10 seconds:** Even when the app-level check is bypassed so playback starts, lower streaming layers—Cronet (`NetworkChangeNotifier` / `NetworkActiveNotifier`) and Media3/ExoPlayer (`NetworkTypeObserver`)—still query Android directly and see `CONNECTION_NONE` / `NETWORK_TYPE_OFFLINE`. Once the initial ~5–10 second audio buffer finishes and the player requests the next chunk, retries a stream, falls back from QUIC to TCP, or re-resolves DNS, those lower layers treat the device as offline and stall playback.
 
-It patches only YouTube Music's internal `NetworkStatus` wrapper class at the bytecode level, ensuring sockets continue using the OS default routing table while the app recognizes the connection as an active, unmetered Wi-Fi network:
+## What This Patch Fixes
 
-| Internal `NetworkStatus` Method | Patched Behavior When Offline (`NetworkInfo == null` or `!isConnected()`) | Behavior When Normally Connected |
-| --- | --- | --- |
-| `isConnectedOrConnecting()` | Returns `true` | Returns `true` |
-| `isConnected()` | Returns `true` | Returns `true` |
-| `getConnectionType()` | Returns `3` (`CONNECTION_TYPE_WIFI`, unmetered) instead of `2` (`OFFLINE`) | Unchanged (preserves real Wi-Fi / cellular type) |
-| `getDetailedNetworkType(NetworkInfo)` | Returns `117` (`DETAILED_NETWORK_TYPE_WIFI`) instead of `123` (`DISCONNECTED`) | Unchanged |
-| `isActiveNetworkMetered()` | Returns `false` (unmetered, avoiding AOSP's `true` default when no network is active) | Unchanged (preserves real metered detection) |
-| `isNetworkType(int)` | Returns `true` for `TYPE_WIFI (1)` and `false` for other types | Unchanged |
+- **Unblocks feeds, search, and streaming start:** Reports an active, unmetered Wi-Fi state across YouTube Music's `NetworkStatus` wrapper when Android reports no active network.
+- **Resolves ~10-second streaming stalls:** Extends the bypass to Cronet (`ConnectivityManagerWrapper$NetworkState`, `NetworkActiveNotifier`) and Media3/ExoPlayer (`NetworkTypeObserver`) so chunk fetching, retries, QUIC→TCP fallback, and DNS re-resolution keep running smoothly.
+- **Keeps socket routing safe:** Never spoofs a fake `android.net.Network` object or `netId` (`getDefaultNetwork()` remains `null` and `getDefaultNetId()` stays `-1`), avoiding `network.bindSocket()` `ENETUNREACH` errors while sockets continue using the OS kernel default route.
+- **Preserves normal network behavior:** When a real Wi-Fi or cellular network is connected, original connectivity and metered-network detection run untouched.
+- **Runtime toggle in Morphe settings:** Can be enabled or disabled inside YouTube Music under **Settings → Morphe → Advanced → Bypass streaming offline check** (**스트리밍 오프라인 감지 우회**).
 
 ## Supported Versions
 
 | YouTube Music version | Status |
 | --- | --- |
-| 9.50.51 | Verified (validated with Morphe Desktop + SDK verification) |
-| 9.35.54 | Verified (the version used by current Morphe Patches) |
-| 9.51.51, 9.44.56, 9.40.51, 9.15.51 | Experimental (9.51.51 was validated on a Morphe-patched APK only) |
+| `9.51.51`, `9.50.51`, `9.35.54` | Verified (`9.35.54` matches current official Morphe Patches; all three validated with Morphe Desktop + SDK verification) |
+| `9.44.56`, `9.40.51`, `9.15.51` | Experimental |
 | Any other version | Experimental (fingerprints may not match) |
 
 Always use an unmodified stock APK for the best results.
@@ -59,12 +56,12 @@ Because Simple mode only allows one patch source per app, enable **Expert mode**
 
 ### In-App Toggle
 
-When applied alongside official Morphe Patches (including the Settings patch), you can turn the bypass on or off at runtime inside YouTube Music:
+When applied alongside official Morphe Patches (including the Settings patch), you can turn the bypass on or off inside YouTube Music:
 
-- **Settings → Morphe → Advanced → Bypass reverse tethering offline check** (enabled by default; localized in English and Korean).
-- The setting is stored in Morphe's `morphe_prefs` and read at app start, so **restart YouTube Music** after changing it.
-- When switched off, the original, unpatched connectivity logic runs.
-- When applied standalone without official Morphe Patches (or if the Settings patch is missing), no toggle is shown and the bypass stays permanently enabled, with no error.
+- **Settings → Morphe → Advanced → Bypass streaming offline check** (Korean: **스트리밍 오프라인 감지 우회**; enabled by default).
+- The setting is stored in Morphe's `morphe_prefs` and read at app startup; **restart YouTube Music** after changing it so Cronet and Media3 also pick up the new state.
+- When switched off, YouTube Music's default Android connectivity checks run across all layers.
+- When applied standalone without official Morphe Patches (or if the Settings patch is missing), no toggle is shown and the bypass stays permanently enabled with no error.
 - If the APK is already Morphe-patched, the toggle is merged directly into the existing Morphe settings.
 
 ## Patches List
@@ -76,6 +73,21 @@ When applied alongside official Morphe Patches (including the Settings patch), y
 |---|---|---|---|---|
 | 1 | [**YouTube Music**](PATCHES.md#youtube-music-comgoogleandroidappsyoutubemusic) | 1 | `9.51.51`, `9.50.51`, `experimental 9.44.56`, `experimental 9.40.51`, `9.35.54`, `experimental 9.15.51` | [`com.google.android.apps.youtube.music`](https://play.google.com/store/apps/details?id=com.google.android.apps.youtube.music) |
 <!-- PATCHES_END -->
+
+## Architecture: Layer-Separated Bypass
+
+Instead of spoofing a fake global `android.net.Network` object—which causes Cronet and ExoPlayer to fail with `ENETUNREACH` when calling `network.bindSocket()` against a non-existent kernel `netId`—this patch leaves Android framework APIs and Cronet's `Network` / `netId` binding (`getDefaultNetwork()`, `getDefaultNetId()`) untouched, and only overrides offline state reporting across the three streaming layers when enabled:
+
+| Layer & Target | Patched Behavior When Offline (`Network` / `NetworkInfo` Missing or Disconnected) | Behavior When Normally Connected |
+| --- | --- | --- |
+| **App `NetworkStatus`**: `isConnected()` / `isConnectedOrConnecting()` | Returns `true` | Returns `true` |
+| **App `NetworkStatus`**: `getConnectionType()` | Returns `3` (`CONNECTION_TYPE_WIFI`, unmetered) instead of `2` (`OFFLINE`) | Unchanged (preserves real Wi-Fi / cellular type) |
+| **App `NetworkStatus`**: `getDetailedNetworkType(NetworkInfo)` | Returns `117` (`DETAILED_NETWORK_TYPE_WIFI`) instead of `123` (`DISCONNECTED`) | Unchanged |
+| **App `NetworkStatus`**: `isActiveNetworkMetered()` | Returns `false` (unmetered, avoiding AOSP's `true` default when no network is active) | Unchanged (preserves real metered detection) |
+| **App `NetworkStatus`**: `isNetworkType(int)` | Returns `true` for `TYPE_WIFI (1)` and `false` for other types | Unchanged |
+| **Cronet `ConnectivityManagerWrapper$NetworkState`**: `isConnected()`, `getConnectionType()`, `getConnectionSubtype()` | When raw `mConnected == false`, reports `true`, `2` (`CONNECTION_WIFI`), and `0` (`SUBTYPE_UNKNOWN`) while keeping `getDefaultNetwork() == null` / `getDefaultNetId() == -1` | Unchanged (preserves real connection type and subtype) |
+| **Cronet `NetworkActiveNotifier`**: `isDefaultNetworkActive()` | Returns `true` when `getActiveNetwork() == null` so Cronet does not defer network work | Unchanged (preserves real radio-idle detection) |
+| **Media3 `NetworkTypeObserver`**: `updateNetworkType(int)` | Remaps `1` (`NETWORK_TYPE_OFFLINE`) to `2` (`NETWORK_TYPE_WIFI`) before updating `DefaultBandwidthMeter` and `MediaMetricsListener` | Unchanged (preserves real Wi-Fi / cellular / Ethernet types) |
 
 ## Building Locally
 
@@ -108,8 +120,8 @@ java -jar morphe-desktop.jar patch \
 
 | Symptom | Likely Cause | Resolution |
 | --- | --- | --- |
-| `PatchException: Failed to match the fingerprint` | Modified/repacked APK or major YouTube Music refactor | Use an unmodified stock APK matching a supported version, or re-inspect `NetworkStatus` with JADX |
-| Feed loads, but playback hangs or fails | DNS or kernel routing issue in the reverse tethering tunnel | Check `adb logcat` for `Cronet`, `UnknownHostException`, or `ENETUNREACH` and verify DNS forwarding |
+| `PatchException: Failed to match the fingerprint` | Modified/repacked APK or major YouTube Music refactor | Use an unmodified stock APK matching a supported version, or re-inspect target classes with JADX |
+| Feed loads, but playback still stalls or fails | DNS or kernel routing issue in the reverse tethering tunnel, or bypass toggle is off | Confirm **Settings → Morphe → Advanced → Bypass streaming offline check** is on, restart the app, and check `adb logcat` for `Cronet`, `UnknownHostException`, or `ENETUNREACH` |
 | Package conflict during installation | Signature mismatch with Play Store YouTube Music | Uninstall the stock app first (or enable GMSCore/package-rename patch for non-root installs; use Root Mount on rooted devices) |
 
 ## Developer & Release Guide
