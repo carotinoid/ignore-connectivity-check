@@ -64,13 +64,14 @@ internal object IsConnectedFingerprint : Fingerprint(
  *
  * Filter matches:
  * - [0]: `iget-object` reading the `NetworkProvider` field on `this`
- * - [1]: call to `NetworkProvider.getActiveNetworkInfo()` returning `NetworkInfo`
- * - [2]: `const` loading [CONNECTION_TYPE_NONE] (offline fallback)
- * - [3]: `NetworkInfo.getType()`
- * - [4]: call to `this.isActiveNetworkMetered()` (used to distinguish Wi-Fi unmetered vs metered)
- * - [5]: `const` loading [CONNECTION_TYPE_WIFI]
- * - [6]: `const` loading [CONNECTION_TYPE_WIFI_METERED]
- * - [7]: `NetworkInfo.getSubtype()`
+ * - [1]: zero-arg call to `NetworkProvider.getActiveNetworkInfo()` returning `NetworkInfo`
+ * - [2]: `move-result-object` storing the returned `NetworkInfo`
+ * - [3]: `const` loading [CONNECTION_TYPE_NONE] (offline fallback)
+ * - [4]: `NetworkInfo.getType()`
+ * - [5]: call to `this.isActiveNetworkMetered()` (used to distinguish Wi-Fi unmetered vs metered)
+ * - [6]: `const` loading [CONNECTION_TYPE_WIFI]
+ * - [7]: `const` loading [CONNECTION_TYPE_WIFI_METERED]
+ * - [8]: `NetworkInfo.getSubtype()`
  */
 internal object ConnectionTypeFingerprint : Fingerprint(
     isStatic = false,
@@ -78,12 +79,13 @@ internal object ConnectionTypeFingerprint : Fingerprint(
     parameters = listOf(),
     filters = listOf(
         fieldAccess(opcode = Opcode.IGET_OBJECT, definingClass = "this"),
-        methodCall(returnType = "Landroid/net/NetworkInfo;"),
+        methodCall(parameters = listOf(), returnType = "Landroid/net/NetworkInfo;"),
+        opcode(Opcode.MOVE_RESULT_OBJECT, InstructionLocation.MatchAfterImmediately()),
         literal(CONNECTION_TYPE_NONE),
         methodCall(smali = "Landroid/net/NetworkInfo;->getType()I"),
         methodCall(definingClass = "this", parameters = listOf(), returnType = "Z"),
-        literal(CONNECTION_TYPE_WIFI),
-        literal(CONNECTION_TYPE_WIFI_METERED),
+        literal(CONNECTION_TYPE_WIFI, location = InstructionLocation.MatchAfterWithin(5)),
+        literal(CONNECTION_TYPE_WIFI_METERED, location = InstructionLocation.MatchAfterWithin(5)),
         methodCall(smali = "Landroid/net/NetworkInfo;->getSubtype()I"),
     )
 )
@@ -93,7 +95,7 @@ internal object ConnectionTypeFingerprint : Fingerprint(
  * (called to check `TYPE_WIFI`, `TYPE_MOBILE`, `TYPE_ETHERNET`).
  *
  * Filter matches:
- * - [0]: call to `NetworkProvider.getActiveNetworkInfo()`
+ * - [0]: zero-arg call to `NetworkProvider.getActiveNetworkInfo()`
  * - [1]: `move-result-object` storing the returned `NetworkInfo`
  * - [2]: `NetworkInfo.getType()`
  */
@@ -102,7 +104,7 @@ internal object IsNetworkTypeFingerprint : Fingerprint(
     returnType = "Z",
     parameters = listOf("I"),
     filters = listOf(
-        methodCall(returnType = "Landroid/net/NetworkInfo;"),
+        methodCall(parameters = listOf(), returnType = "Landroid/net/NetworkInfo;"),
         opcode(Opcode.MOVE_RESULT_OBJECT, InstructionLocation.MatchAfterImmediately()),
         methodCall(smali = "Landroid/net/NetworkInfo;->getType()I"),
     )
